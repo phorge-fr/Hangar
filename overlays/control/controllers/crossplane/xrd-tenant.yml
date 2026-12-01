@@ -49,16 +49,6 @@ spec:
                                   x-kubernetes-validations:
                                       - rule: "self == oldSelf"
                                         message: "owner cannot change: create a Membership with the admin role for the new owner instead"
-                              plan:
-                                  description: >-
-                                      Deprecated and ignored. There is no choice of plan any more: every tenant has the
-                                      same Incus project limits (2 VMs, 2 vCPU, 4 GiB, 128 GiB of disk, 2 networks), set
-                                      by the composition. The field is still accepted, with its values, so that nothing that
-                                      exists or that the API still writes is refused; it is removed once the API and the
-                                      console no longer use it.
-                                  type: string
-                                  enum: [small, medium, large]
-                                  default: small
                           required:
                               - owner
                       status:

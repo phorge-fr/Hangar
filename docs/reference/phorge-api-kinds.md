@@ -64,7 +64,6 @@ The isolation and quota boundary. `metadata.name` is the tenant slug: 2 to 28 ch
 |---|---|---|
 | `spec.owner` | string, required, immutable | Email of the owner, the OIDC claim Incus identifies users by. Gets the Incus `admin` role on the project. To hand a tenant over, add a `Membership` with the `admin` role |
 | `spec.displayName` | string | Up to 100 characters. Used as the project description |
-| `spec.plan` | enum | **Deprecated and ignored.** `small` (default), `medium`, `large`. There is no choice of plan: every tenant has the same limits, whatever it says. The XRD still accepts the field and its three values so that nothing that exists, or that the API still writes, is refused. It is removed once the API and the console no longer use it |
 | `status.namespace` | string | `t-<name>` |
 | `status.incusProject` | string | `t-<name>` |
 
@@ -77,8 +76,6 @@ Limits, the same for every tenant, new or existing, enforced by Incus as project
 The count is `limits.instances` and `limits.virtual-machines`; the other keys are `limits.cpu`, `limits.memory`, `limits.disk` and `limits.networks`. The CPU, the memory and the disk hold exactly two instances of the profile size `s`, or one of `m`. The Incus project limit of the disk is the 128 GiB plus 512 MiB for each VM (132096 MiB): Incus counts the state of a VM (500 MiB by default) on top of its root disk, so without that margin a VM with the whole 128 GiB as root, or two `s`, would be refused. The API checks the numbers exactly; Incus stays the second line. The same numbers are in the API (`internal/quota`): keep them equal.
 
 A tenant also has at most **2 profiles of its own** (the three below do not count). Incus has no limit on profiles: the API enforces it, so a third `Profile` applied directly in Kubernetes is not refused by the platform.
-
-The limits are not read from `spec.plan`: an existing tenant gets them when its composition reconciles, without anything being deleted or recreated, and a tenant created with any plan, or with none, gets the same ones. Before this change a tenant was `small` (2 VMs, 2 vCPU, 4 GiB, 128 GiB, 1 network), `medium` (4, 4, 8 GiB, 256 GiB, 2) or `large` (6, 8, 16 GiB, 512 GiB, 3).
 
 Composes: a Kubernetes namespace, an Incus project, the three profiles `s`, `m` and `l`, and the owner's tuples. Nothing else: **a tenant comes without a network**, the user deploys theirs (see `Network`).
 

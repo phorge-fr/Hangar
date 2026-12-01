@@ -14,15 +14,10 @@ group_update() {
   K -n phorge-system patch tenants.phorge.fr "$TA" --type merge -p '{"spec":{"displayName":"E2E renamed"}}' >/dev/null
   wait_until 150 "description" bash -c "[[ \$(ssh -o BatchMode=yes root@$INCUS_HOST 'LC_ALL=C incus project get $a user.x; LC_ALL=C incus project show $a' | grep -c 'E2E renamed') -ge 1 ]]"
   match "displayName becomes the project description" 'E2E renamed' "$(INCUS project show "$a")"
-  # The plan is deprecated and ignored: changing it must change no limit, and touch nothing
-  K -n phorge-system patch tenants.phorge.fr "$TA" --type merge -p '{"spec":{"plan":"large"}}' >/dev/null
-  sleep 20
-  check_limits "$a" "after the plan is patched to large"
+  # A new description changes no limit and touches nothing else
+  check_limits "$a" "after the description changes"
   eq "the tenant stays Ready through the change" True "$(cond tenants.phorge.fr "$TA" phorge-system Ready)"
   eq "the running VM was not touched" Running "$(INCUS list vm1 --project "$a" -f csv -c s | tr 'a-z' 'A-Z' | sed 's/RUNNING/Running/')"
-  K -n phorge-system patch tenants.phorge.fr "$TA" --type merge -p '{"spec":{"plan":"small"}}' >/dev/null
-  sleep 20
-  check_limits "$a" "after the plan is patched back to small"
 
   # The owner is a tuple, which cannot be edited: the change is either applied or refused up front.
   # What must not happen is a Tenant that reads Ready while the old owner is still admin.
