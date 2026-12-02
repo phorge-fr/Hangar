@@ -1,7 +1,6 @@
 # A Tenant against the real clusters: what it composes in Kubernetes, Incus and OpenFGA.
 
 # The limits of every tenant, the same numbers as composition-tenant.yml, the API (internal/quota) and docs/reference/phorge-api-kinds.md.
-# There is no choice of plan: spec.plan is deprecated, still accepted, and changes nothing.
 # The project limit of the disk is 128 GiB plus 512 MiB for each of the 2 VMs: Incus counts the state of a VM (500 MiB) on top of its root disk.
 LIMITS_VMS=2 LIMITS_CPU=2 LIMITS_MEM=4GiB LIMITS_DISK=132096MiB LIMITS_NETS=2
 
@@ -28,7 +27,7 @@ group_tenant() {
   eq "Synced=True" True "$(cond tenants.phorge.fr "$TA" phorge-system Synced)"
   eq "the Kubernetes namespace exists with the tenant label" "$TA" "$(K get ns "$p" -o jsonpath='{.metadata.labels.phorge\.fr/tenant}')"
   eq "the Incus project exists" "$p" "$(INCUS project list -f csv -c n | grep -x "$p")"
-  check_limits "$p" "no plan given"
+  check_limits "$p"
 
   section "tenant: the project is deny-by-default"
   declare -A WANT=([restricted]=true [features.images]=true [features.profiles]=true [features.networks]=true
@@ -75,19 +74,12 @@ group_tenant() {
   eq "the 5 other composed resources exist next to the tuples (namespace, project, three profiles)" 5 "$n"
   eq "and nothing else is composed: 7 managed resources in all" 7 "$(K get managed -A -o json | jq "[.items[] | select(.metadata.name | test(\"^t-$TA(-|\$)\"))] | length")"
 
-  section "tenant: the deprecated plan is accepted and changes nothing"
-  match "an unknown plan is still refused on update (the enum is kept)" 'spec.plan' "$(K -n phorge-system patch tenants.phorge.fr "$TA" --type merge -p '{"spec":{"plan":"xl"}}' 2>&1)"
-  eq "a tenant created without a plan reads the default of the XRD" small "$(sget tenants.phorge.fr phorge-system "$TA" '{.spec.plan}')"
-  ensure_tenant "$TB" owner-b@example.org large && check_limits "t-$TB" "created with plan large"
+  section "tenant: a second tenant gets the same limits and profiles"
+  ensure_tenant "$TB" owner-b@example.org && check_limits "t-$TB" "tenant B"
   eq "tenant B has its own profiles, as A has" "default l m s" "$(INCUS profile list --project "t-$TB" -f csv -c n | sort | tr '\n' ' ' | sed 's/ $//')"
   eq "and no network" "" "$(INCUS network list --project "t-$TB" -f csv -c n)"
-  eq "the profiles of tenant B are the same as A's, whatever the plan" "$(INCUS profile get s limits.cpu --project "$p")/$(INCUS profile get m limits.memory --project "$p")/$(INCUS profile device get l root size --project "$p")" \
+  eq "the profiles of tenant B are the same as A's" "$(INCUS profile get s limits.cpu --project "$p")/$(INCUS profile get m limits.memory --project "$p")/$(INCUS profile device get l root size --project "$p")" \
      "$(INCUS profile get s limits.cpu --project "t-$TB")/$(INCUS profile get m limits.memory --project "t-$TB")/$(INCUS profile device get l root size --project "t-$TB")"
-  if K -n phorge-system patch tenants.phorge.fr "$TA" --type merge -p '{"spec":{"plan":"medium"}}' >/dev/null 2>&1; then pass "a plan can still be patched on a live tenant"; else fail "a plan can still be patched on a live tenant"; fi
-  sleep 20
-  check_limits "$p" "after patching the plan to medium"
-  eq "the tenant stays Ready" True "$(cond tenants.phorge.fr "$TA" phorge-system Ready)"
-  K -n phorge-system patch tenants.phorge.fr "$TA" --type merge -p '{"spec":{"plan":"small"}}' >/dev/null 2>&1
 
   section "tenant: two networks are allowed, the third is refused by Incus"
   # limits.networks is 2 for every tenant. The real Network kind is used and the refusal is read from the managed resource, as the
@@ -111,10 +103,9 @@ YAML
   eq "and the project holds no network again" "" "$(INCUS network list --project "$p" -f csv -c n)"
 
   section "tenant: the edge cases"
-  ensure_tenant "$TE" 'E2E+Tag.x@Example.org' medium && {
+  ensure_tenant "$TE" 'E2E+Tag.x@Example.org' && {
     eq "28-character tenant name: project exists" "t-$TE" "$(INCUS project list -f csv -c n | grep -x "t-$TE")"
-    check_limits "t-$TE" "created with plan medium"
-    eq "the plan is kept as written in the object" medium "$(sget tenants.phorge.fr phorge-system "$TE" '{.spec.plan}')"
+    check_limits "t-$TE" "28-character name"
     eq "owner email with uppercase and '+' goes into the tuple unchanged" "$(owner_tuple 'E2E+Tag.x@Example.org' "$TE")" \
        "$(sget relationshiptuple.tuple.openfga.m.crossplane.io phorge-system "t-$TE-owner" '{.metadata.annotations.crossplane\.io/external-name}')"
   }

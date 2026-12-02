@@ -6,7 +6,7 @@
 #
 # Verbs follow the immutability rules of the XRDs (xrd-membership.yml, xrd-tenant.yml): a Membership
 # and a Tenant owner cannot be edited, so there is no update/patch on memberships and the API changes
-# a role by deleting and creating. Tenants can be patched (plan, displayName), keys can be renamed.
+# a role by deleting and creating. Tenants can be patched (displayName), keys can be renamed.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

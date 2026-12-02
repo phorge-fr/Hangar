@@ -65,7 +65,7 @@ spec:
                 define key_memberships_write: [apikey with not_expired]
 
                 # Renaming a tenant and deleting it is for its admins, the owner among them (phorge-fr/phorge-api#75), or a key given
-                # tenants:write on it. The plan is a platform administrator's, which the API reads from the token, not from here.
+                # tenants:write on it.
                 define can_write_tenant: admin or key_tenants_write
 
                 define can_read_tenant: viewer or key_tenant_read
