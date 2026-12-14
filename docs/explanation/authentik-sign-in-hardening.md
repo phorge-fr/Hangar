@@ -61,8 +61,8 @@ To enrol an account, see [Enrol MFA for an account](../how-to/enrol-mfa-for-an-a
 
 An administrator can set two attributes on an account they create, in Authentik, when the person cannot be expected to enrol a device on the first day:
 
-* `must_change_password: true`: the flow asks for a new password before the session opens, then ends the flag.
-* `mfa_optional: true`: no second factor is asked for while the account has no device. Once the person enrols one, it is asked for.
+- `must_change_password: true`: the flow asks for a new password before the session opens, then ends the flag.
+- `mfa_optional: true`: no second factor is asked for while the account has no device. Once the person enrols one, it is asked for.
 
 Both are set account by account and are never in Git. An error in the exemption rule asks for the second factor. Such an account is protected by its password, the captcha, the rate limit and the reputation policy only, so it must hold no administration right.
 
