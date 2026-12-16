@@ -79,7 +79,7 @@ data:
               name: phorge-authentication-mfa
             attrs:
               device_classes: [webauthn, totp, static]
-              # MFA is mandatory for everybody: a user without a device is sent to enrol one right here, after the password,
+              # MFA is mandatory for everybody but the accounts flagged mfa_optional (below): a user without a device is sent to enrol one right here, after the password,
               # then signs in (checked end to end with a throwaway user: password, choice of TOTP, code, signed in). Only a
               # passkey or a TOTP app can be the first device: the recovery codes (static) are accepted at sign-in but are
               # not offered here, they are created afterwards from the user settings. See docs/authentik-hardening.md.
@@ -88,6 +88,75 @@ data:
               configuration_stages:
                 - !Find [authentik_stages_authenticator_webauthn.authenticatorwebauthnstage, [name, default-authenticator-webauthn-setup]]
                 - !Find [authentik_stages_authenticator_totp.authenticatortotpstage, [name, default-authenticator-totp-setup]]
+          # An administrator sets two attributes on the accounts they create and hand a temporary password for:
+          # must_change_password (a new password is asked for before the session opens) and mfa_optional (no second factor
+          # while the account has no device). Accounts without them are not concerned. The hidden field below is written back
+          # to the account with the new password, which ends the first one: the condition only accepts the boolean the
+          # administrator set, not the text the field leaves.
+          - model: authentik_stages_prompt.prompt
+            id: password-changed-prompt
+            identifiers:
+              name: phorge-password-changed
+            attrs:
+              name: phorge-password-changed
+              field_key: attributes.must_change_password
+              label: Password changed
+              type: hidden
+              required: false
+              initial_value: "False"
+              order: 302
+          - model: authentik_policies_expression.expressionpolicy
+            id: password-differs
+            identifiers:
+              name: phorge-password-differs
+            attrs:
+              expression: |
+                new = request.context["prompt_data"]["password"]
+                if request.user.check_password(new):
+                    ak_message("Choose a password that differs from the current one.")
+                    return False
+                if len(new) < 10:
+                    ak_message("Choose a password of at least 10 characters.")
+                    return False
+                return True
+          - model: authentik_stages_prompt.promptstage
+            id: authentication-password-change
+            identifiers:
+              name: phorge-authentication-password-change
+            attrs:
+              fields:
+                - !Find [authentik_stages_prompt.prompt, [name, default-password-change-field-password]]
+                - !Find [authentik_stages_prompt.prompt, [name, default-password-change-field-password-repeat]]
+                - !KeyOf password-changed-prompt
+              validation_policies:
+                - !KeyOf password-differs
+          - model: authentik_stages_user_write.userwritestage
+            id: authentication-password-write
+            identifiers:
+              name: phorge-authentication-password-write
+            attrs:
+              user_creation_mode: never_create
+          - model: authentik_policies_expression.expressionpolicy
+            id: must-change-password
+            identifiers:
+              name: phorge-must-change-password
+            attrs:
+              expression: |
+                user = request.context.get("pending_user")
+                return bool(user) and user.attributes.get("must_change_password") is True
+          # True means exempt, and the binding is negated: an error in here asks for the second factor.
+          - model: authentik_policies_expression.expressionpolicy
+            id: mfa-exempt
+            identifiers:
+              name: phorge-mfa-exempt
+            attrs:
+              expression: |
+                from authentik.stages.authenticator import devices_for_user
+
+                user = request.context.get("pending_user")
+                if not user or user.attributes.get("mfa_optional") is not True:
+                    return False
+                return not any(devices_for_user(user))
           - model: authentik_stages_user_login.userloginstage
             id: authentication-login
             identifiers:
@@ -176,10 +245,58 @@ data:
               stage: !KeyOf authentication-password
               order: 20
           - model: authentik_flows.flowstagebinding
+            id: mfa-binding
             identifiers:
               target: !KeyOf authentication-flow
               stage: !KeyOf authentication-mfa
               order: 30
+            attrs:
+              evaluate_on_plan: false
+              re_evaluate_policies: true
+          - model: authentik_policies.policybinding
+            identifiers:
+              target: !KeyOf mfa-binding
+              policy: !KeyOf mfa-exempt
+              order: 0
+            attrs:
+              enabled: true
+              negate: true
+              failure_result: true
+              timeout: 30
+          - model: authentik_flows.flowstagebinding
+            id: password-change-binding
+            identifiers:
+              target: !KeyOf authentication-flow
+              stage: !KeyOf authentication-password-change
+              order: 40
+            attrs:
+              evaluate_on_plan: false
+              re_evaluate_policies: true
+          - model: authentik_policies.policybinding
+            identifiers:
+              target: !KeyOf password-change-binding
+              policy: !KeyOf must-change-password
+              order: 0
+            attrs:
+              enabled: true
+              timeout: 30
+          - model: authentik_flows.flowstagebinding
+            id: password-write-binding
+            identifiers:
+              target: !KeyOf authentication-flow
+              stage: !KeyOf authentication-password-write
+              order: 50
+            attrs:
+              evaluate_on_plan: false
+              re_evaluate_policies: true
+          - model: authentik_policies.policybinding
+            identifiers:
+              target: !KeyOf password-write-binding
+              policy: !KeyOf must-change-password
+              order: 0
+            attrs:
+              enabled: true
+              timeout: 30
           - model: authentik_flows.flowstagebinding
             identifiers:
               target: !KeyOf authentication-flow
