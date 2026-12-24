@@ -15,7 +15,7 @@ jobs:
                   ref: main
 
             - name: Self-hosted Renovate
-              uses: renovatebot/github-action@v48.0.2
+              uses: renovatebot/github-action@v48.0.4
               env:
                   RENOVATE_REPOSITORIES: '["phorge-fr/Hangar"]'
               with:
