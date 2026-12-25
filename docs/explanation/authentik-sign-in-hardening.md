@@ -53,9 +53,18 @@ apply_blueprint.send(str(BlueprintInstance.objects.get(name='phorge-hardening').
 
 ## MFA
 
-MFA is mandatory for every account: the validation stage of the flow is `not_configured_action: configure`. A user who has no device is sent, after the password, to a choice between a passkey (WebAuthn) and a TOTP app, enrols it, and is signed in. The recovery codes (static) are accepted at sign-in but are not offered as the first device (someone could stop at a list of codes); create them afterwards. This was checked end to end with a throwaway user before it was turned on: password, choice of TOTP, code, signed in.
+MFA is mandatory for every account that is not flagged (below): the validation stage of the flow is `not_configured_action: configure`. A user who has no device is sent, after the password, to a choice between a passkey (WebAuthn) and a TOTP app, enrols it, and is signed in. The recovery codes (static) are accepted at sign-in but are not offered as the first device (someone could stop at a list of codes); create them afterwards. This was checked end to end with a throwaway user before it was turned on: password, choice of TOTP, code, signed in.
 
 To enrol an account, see [Enrol MFA for an account](../how-to/enrol-mfa-for-an-account.md).
+
+### Accounts created for a class
+
+An administrator can set two attributes on an account they create, in Authentik, when the person cannot be expected to enrol a device on the first day:
+
+- `must_change_password: true`: the flow asks for a new password before the session opens, then ends the flag.
+- `mfa_optional: true`: no second factor is asked for while the account has no device. Once the person enrols one, it is asked for.
+
+Both are set account by account and are never in Git. An error in the exemption rule asks for the second factor. Such an account is protected by its password, the captcha, the rate limit and the reputation policy only, so it must hold no administration right.
 
 A user created latergoes through the same enrolment at the first sign-in. The accounts that do not use the flow (service accounts, API tokens) are not concerned.
 
